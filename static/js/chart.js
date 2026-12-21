@@ -30,6 +30,13 @@ export class HealthChart {
     if (this.range === "session") this.render();
   }
 
+  /** Al cambiar de modelo, la gráfica de esta sesión empieza de cero. */
+  resetSession() {
+    this.session = [];
+    this.sessionStart = null;
+    if (this.range === "session") this.render();
+  }
+
   showSession() {
     this.range = "session";
     this.render();

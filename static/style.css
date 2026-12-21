@@ -991,3 +991,9 @@ select {
     white-space: nowrap;
   }
 }
+
+/* Lectura vieja tras un fallo: se atenúa hasta la siguiente lectura buena */
+.hero[data-stale="true"] > * {
+  opacity: 0.55;
+  transition: opacity 0.2s ease;
+}

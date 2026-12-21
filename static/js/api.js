@@ -8,12 +8,24 @@ export class ApiError extends Error {
   }
 }
 
+const REQUEST_TIMEOUT_MS = 25_000;
+
 async function getJson(path, params = {}) {
   const query = new URLSearchParams(params).toString();
   let res;
   try {
-    res = await fetch(query ? `${path}?${query}` : path);
-  } catch (_) {
+    // Un servidor colgado (ADB atorado) no debe dejar el botón cargando para siempre
+    res = await fetch(query ? `${path}?${query}` : path, {
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+  } catch (err) {
+    if (err?.name === "TimeoutError") {
+      throw new ApiError(
+        0,
+        "timeout",
+        "El servidor tardó demasiado en responder.",
+      );
+    }
     throw new ApiError(
       0,
       "offline",
@@ -27,6 +39,13 @@ async function getJson(path, params = {}) {
       res.status,
       err.code ?? "http_error",
       err.message ?? `Error ${res.status} del servidor.`,
+    );
+  }
+  if (body === null) {
+    throw new ApiError(
+      res.status,
+      "bad_response",
+      "Respuesta inválida del servidor.",
     );
   }
   return body;

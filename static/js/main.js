@@ -22,7 +22,10 @@ const state = {
   // Hay una carga en curso: se sigue leyendo aunque la pestaña quede oculta
   charging: false,
   timer: null,
+  refreshing: false, // un ciclo en curso: el del temporizador se salta
+  again: false, // se pidió otro ciclo (cambio de modelo) durante uno en curso
 };
+const hero = document.querySelector(".hero");
 const chart = new HealthChart();
 
 async function loadReading() {
@@ -32,15 +35,21 @@ async function loadReading() {
       state.detecting = true;
       await detectDevice().finally(() => (state.detecting = false));
     }
-    const reading = await api.current(state.model, state.save);
+    const model = state.model;
+    const reading = await api.current(model, state.save);
+    if (model !== state.model) return; // llegó tarde, de otro modelo
     hideError();
     setStatus("ok");
+    delete hero.dataset.stale;
     renderReading(reading);
     chart.pushSession(reading);
     state.charging = renderLiveSession(reading.session);
   } catch (err) {
     showError(err.message);
     setStatus("error");
+    // Lo que se ve es la última lectura buena, no la actual
+    hero.dataset.stale = "true";
+    state.charging = renderLiveSession(null);
   }
 }
 
@@ -74,16 +83,31 @@ async function loadRenovation() {
 async function loadHistory(days) {
   try {
     chart.showHistory(days, await api.history(state.model, days));
+    return true;
   } catch (err) {
     showError(err.message);
+    return false;
   }
 }
 
 async function refreshAll() {
-  await loadReading();
-  await loadStats();
-  await loadSessions();
-  if (chart.range !== "session") await loadHistory(Number(chart.range));
+  if (state.refreshing) {
+    state.again = true; // ADB lento: no apilar ciclos, repetir uno al terminar
+    return;
+  }
+  state.refreshing = true;
+  try {
+    await loadReading();
+    await loadStats();
+    await loadSessions();
+    if (chart.range !== "session") await loadHistory(Number(chart.range));
+  } finally {
+    state.refreshing = false;
+  }
+  if (state.again) {
+    state.again = false;
+    await refreshAll();
+  }
 }
 
 // Solo consulta mientras la pestaña está visible, salvo con una carga en curso
@@ -109,13 +133,18 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 
-function selectTab(button) {
+function markTab(button) {
   for (const tab of document.querySelectorAll(".tab")) {
     tab.setAttribute("aria-selected", String(tab === button));
   }
+}
+
+// La pestaña marcada cambia solo si su gráfica se pudo mostrar
+async function selectTab(button) {
   const range = button.dataset.range;
   if (range === "session") chart.showSession();
-  else loadHistory(Number(range));
+  else if (!(await loadHistory(Number(range)))) return;
+  markTab(button);
 }
 
 function setModel(model) {
@@ -132,6 +161,7 @@ $("model-select").addEventListener("change", async (e) => {
     state.unrecognized ||
     (state.detected !== null && e.target.value === state.detected);
   $("device-chip").classList.add("hidden");
+  chart.resetSession();
   await refreshAll();
   loadRenovation();
 });
