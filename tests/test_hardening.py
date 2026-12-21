@@ -254,3 +254,19 @@ def test_dado_navegador_sin_sec_fetch_site_cuando_viene_del_dashboard_entonces_p
 ):
     r = client.get("/api/models", headers={"Referer": "http://127.0.0.1:5000/"})
     assert r.status_code == 200
+
+
+def test_dado_lectura_guardada_cuando_falla_la_sesion_entonces_saved_sigue_true(
+    service, store, monkeypatch
+):
+    # Dado que guardar la lectura funciona pero registrar la sesión falla
+    def falla(*_a, **_k):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(service.sessions, "track", falla)
+    # Cuando se lee el teléfono
+    _, saved, error, session = service.current("S24 Ultra")
+    # Entonces se informa que la lectura sí quedó guardada y qué falló
+    assert saved is True and session is None
+    assert "sesión" in error
+    assert len(store.readings("S24 Ultra", 1)) == 1
