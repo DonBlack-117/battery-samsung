@@ -168,3 +168,25 @@ def test_service_tracks_only_when_saving(service, shell):
     assert session is None
     _, _, _, session = service.current("S24 Ultra", save=True)
     assert session.status == OPEN and session.start_level == 15
+
+
+def test_dado_proteger_bateria_cuando_marca_completa_en_85_entonces_incompleta(
+    sessions
+):
+    # Dado una carga de 15 a 50 % con «Proteger batería»
+    charge(sessions, [15, 50], protect=True)
+    # Cuando el teléfono reporta «Completa» (status 5) al parar en 85 %
+    s = sessions.track(reading(85, status=FULL, protect=True))
+    # Entonces la sesión se cierra incompleta con el motivo real, no «100 %»
+    assert s.status == INCOMPLETE
+    assert "Proteger batería" in s.end_reason
+    assert s.end_level == 85
+
+
+def test_dado_sin_proteccion_cuando_marca_completa_bajo_100_entonces_incompleta(
+    sessions
+):
+    charge(sessions, [15, 50])
+    s = sessions.track(reading(90, status=FULL))
+    assert s.status == INCOMPLETE and "90 %" in s.end_reason
+    assert "100" not in s.end_reason

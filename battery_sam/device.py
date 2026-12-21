@@ -95,8 +95,9 @@ def read_battery(shell: Shell) -> BatterySnapshot:
 def parse_battery(raw: dict[str, str]) -> BatterySnapshot:
     dumpsys = raw.get("dumpsys", "")
     batt = parse_dumpsys_battery(dumpsys)
-    # Sin nivel la lectura no vale: mostrar 0 % y 0 °C como si fuera real engaña
-    if _to_int(batt.get("level")) is None:
+    # Sin nivel, temperatura o estado la lectura no vale: mostrar y guardar
+    # 0 % o 0 °C como si fueran reales engaña
+    if any(_to_int(batt.get(k)) is None for k in ("level", "temperature", "status")):
         raise BadReadingError(
             "El teléfono no devolvió el estado de la batería (dumpsys battery vacío). "
             "Desbloquéalo y vuelve a intentar."

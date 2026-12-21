@@ -84,8 +84,10 @@ class AdbClient:
         except FileNotFoundError:
             raise AdbNotFoundError() from None
         except OSError as exc:
+            # La ruta va al log, no al mensaje que llega al navegador
+            log.warning("No se pudo ejecutar %s", self.adb_path, exc_info=exc)
             raise AdbError(
-                f"No se pudo ejecutar ADB ({self.adb_path}): {exc.strerror or exc}"
+                f"No se pudo ejecutar ADB: {exc.strerror or type(exc).__name__}"
             ) from exc
         except subprocess.TimeoutExpired:
             raise AdbTimeoutError(

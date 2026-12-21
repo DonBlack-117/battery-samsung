@@ -157,3 +157,81 @@ def test_charge_session_panel(page: Page, app_url, fake_shell):
         expect(page.get_by_test_id("sessions-table")).to_contain_text("en curso")
     finally:
         fake_shell.values["dumpsys"] = original
+
+
+def test_dado_lectura_buena_cuando_se_desconecta_entonces_datos_marcados_viejos(
+    page: Page, app_url, fake_shell
+):
+    from battery_sam.adb import DeviceNotConnectedError
+
+    # Dado una lectura buena en pantalla
+    d = DashboardPage(page, app_url)
+    d.goto()
+    expect(d.gauge_pct).to_have_text("99.6%")
+    # Cuando el teléfono se desconecta y se actualiza
+    fake_shell.error = DeviceNotConnectedError("No se detectó ningún teléfono.")
+    d.refresh()
+    # Entonces la lectura vieja queda marcada como no actual
+    expect(page.get_by_label("Lectura actual")).to_have_attribute("data-stale", "true")
+    # Y al reconectar deja de estarlo
+    fake_shell.error = None
+    d.refresh()
+    expect(page.get_by_label("Lectura actual")).not_to_have_attribute(
+        "data-stale", "true"
+    )
+
+
+def test_dado_historial_caido_cuando_cambia_de_pestana_entonces_sigue_en_sesion(
+    page: Page, app_url
+):
+    d = DashboardPage(page, app_url)
+    d.goto()
+    # Dado que el historial responde con error
+    page.route(
+        "**/api/history*",
+        lambda route: route.fulfill(
+            status=503,
+            json={"error": {"code": "db_unavailable", "message": "Sin historial."}},
+        ),
+    )
+    # Cuando se elige «30 días»
+    d.show_tab("tab-30")
+    # Entonces la pestaña marcada sigue siendo la de la gráfica que se ve
+    expect(page.get_by_test_id("tab-session")).to_have_attribute(
+        "aria-selected", "true"
+    )
+    expect(page.get_by_test_id("tab-30")).to_have_attribute("aria-selected", "false")
+
+
+def test_dado_lecturas_de_un_modelo_cuando_cambia_de_modelo_entonces_grafica_nueva(
+    page: Page, app_url
+):
+    d = DashboardPage(page, app_url)
+    d.goto()
+    d.refresh()
+    expect(d.chart_subtitle).to_contain_text("2 lecturas")
+    # Cuando se elige otro modelo
+    with page.expect_response(lambda r: "/api/stats" in r.url and "S23" in r.url):
+        d.model_select.select_option("S23")
+    # Entonces la gráfica de sesión no mezcla los puntos del modelo anterior
+    expect(d.chart_subtitle).to_contain_text("1 lectura")
+
+
+def test_dado_csp_estricta_cuando_carga_el_dashboard_entonces_sin_violaciones(
+    page: Page, app_url
+):
+    violaciones = []
+    page.on(
+        "console",
+        lambda m: violaciones.append(
+            m.text
+        ) if "Content Security Policy" in m.text else None,
+    )
+    d = DashboardPage(page, app_url)
+    d.goto()
+    d.show_tab("tab-30")
+    expect(d.gauge_pct).to_have_text("99.6%")
+    assert "unsafe-inline" not in page.evaluate(
+        "fetch('/').then(r => r.headers.get('content-security-policy'))"
+    )
+    assert violaciones == []

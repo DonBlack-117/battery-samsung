@@ -45,19 +45,29 @@ class BatteryService:
         reading = calculate_health(read_battery(self.shell), model, design)
         if not save:
             return reading, False, None, None
-        try:
-            with self._save_lock:
+        with self._save_lock:
+            try:
                 saved = self.store.save_if_due(reading)
+            except sqlite3.Error:
+                log.exception("No se pudo guardar la lectura de %s", model)
+                return (
+                    reading,
+                    False,
+                    "No se pudo guardar la lectura en el historial.",
+                    None,
+                )
+            try:
                 session = self.sessions.track(reading)
-            return reading, saved, None, session
-        except sqlite3.Error:
-            log.exception("No se pudo guardar la lectura de %s", model)
-            return (
-                reading,
-                False,
-                "No se pudo guardar la lectura en el historial.",
-                None,
-            )
+            except sqlite3.Error:
+                # La lectura ya quedó guardada: decirlo, y solo avisar de la sesión
+                log.exception("No se pudo registrar la sesión de carga de %s", model)
+                return (
+                    reading,
+                    saved,
+                    "No se pudo registrar la sesión de carga.",
+                    None,
+                )
+        return reading, saved, None, session
 
     def stats(self, model: str) -> dict:
         """Resumen del historial; la tendencia sale de las sesiones si ya alcanzan."""

@@ -5,6 +5,7 @@ import io
 import logging
 import sqlite3
 from typing import Annotated
+from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
@@ -41,10 +42,11 @@ log = logging.getLogger(__name__)
 LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1", "[::1]")
 
 # Todo se sirve desde el propio servidor; Chart.js está en static/vendor.
-# style-src lleva 'unsafe-inline' porque reading.js y chart.js ponen estilos en línea.
+# Los estilos que ponen reading.js y chart.js van por CSSOM (el.style.x = ...),
+# que style-src no bloquea, así que no hace falta 'unsafe-inline'.
 SECURITY_HEADERS = {
     "Content-Security-Policy": (
-        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+        "default-src 'self'; script-src 'self'; style-src 'self'; "
         "img-src 'self' data:; font-src 'self'; connect-src 'self'; "
         "frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
     ),
@@ -61,6 +63,16 @@ ALLOWED_FETCH_SITES = {"same-origin", "none", None}
 # La página, los scripts y los estilos se revalidan en cada carga (con el ETag el
 # servidor responde 304 sin volver a mandar el archivo). Las fuentes se quedan en caché.
 NO_CACHE_SUFFIXES = (".js", ".css", "/")
+
+
+def _from_other_site(request: Request) -> bool:
+    """Navegadores sin Sec-Fetch-Site: Origin o Referer de otro host delatan a otra web."""
+    host = request.headers.get("host", "")
+    for name in ("origin", "referer"):
+        value = request.headers.get(name)
+        if value and urlsplit(value).netloc.lower() != host.lower():
+            return True
+    return False
 
 
 def _error(status: int, code: str, message: str) -> JSONResponse:
@@ -96,7 +108,10 @@ def create_app(
     async def _security(request: Request, call_next):
         if request.url.path.startswith("/api/"):
             site = request.headers.get("sec-fetch-site")
-            if site not in ALLOWED_FETCH_SITES:
+            if (
+                site not in ALLOWED_FETCH_SITES
+                or (site is None and _from_other_site(request))
+            ):
                 return _error(403, "cross_site", "Petición desde otro sitio rechazada.")
         response = await call_next(request)
         for name, value in SECURITY_HEADERS.items():

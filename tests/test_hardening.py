@@ -225,3 +225,48 @@ def test_own_code_is_revalidated(client):
         headers={"If-None-Match": client.get("/static/js/api.js").headers["etag"]},
     )
     assert r.status_code == 304
+
+
+@pytest.mark.parametrize("campo", ["temperature", "status"])
+def test_dado_dumpsys_sin_campo_cuando_se_lee_entonces_error_no_cero(campo):
+    # Dado un dumpsys al que le falta la temperatura o el estado
+    sin_campo = "\n".join(
+        l for l in DUMPSYS_S24.splitlines() if not l.strip().startswith(f"{campo}:")
+    )
+    # Cuando se lee, entonces es un error, no 0 °C ni «desconocido» guardados
+    with pytest.raises(BadReadingError):
+        parse_battery({**S24_ULTRA, "dumpsys": sin_campo})
+
+
+@pytest.mark.parametrize("cabecera", ["Referer", "Origin"])
+def test_dado_navegador_sin_sec_fetch_site_cuando_viene_de_otro_sitio_entonces_403(
+    client, shell, cabecera
+):
+    # Dado un navegador viejo que no manda Sec-Fetch-Site
+    # Cuando una página de otro sitio pide una lectura (p. ej. con <img>)
+    r = client.get("/api/current", headers={cabecera: "https://evil.example/page"})
+    # Entonces se rechaza sin tocar el teléfono ni el historial
+    assert r.status_code == 403 and shell.calls == 0
+
+
+def test_dado_navegador_sin_sec_fetch_site_cuando_viene_del_dashboard_entonces_pasa(
+    client
+):
+    r = client.get("/api/models", headers={"Referer": "http://127.0.0.1:5000/"})
+    assert r.status_code == 200
+
+
+def test_dado_lectura_guardada_cuando_falla_la_sesion_entonces_saved_sigue_true(
+    service, store, monkeypatch
+):
+    # Dado que guardar la lectura funciona pero registrar la sesión falla
+    def falla(*_a, **_k):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(service.sessions, "track", falla)
+    # Cuando se lee el teléfono
+    _, saved, error, session = service.current("S24 Ultra")
+    # Entonces se informa que la lectura sí quedó guardada y qué falló
+    assert saved is True and session is None
+    assert "sesión" in error
+    assert len(store.readings("S24 Ultra", 1)) == 1
