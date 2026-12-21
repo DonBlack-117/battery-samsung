@@ -225,3 +225,14 @@ def test_own_code_is_revalidated(client):
         headers={"If-None-Match": client.get("/static/js/api.js").headers["etag"]},
     )
     assert r.status_code == 304
+
+
+@pytest.mark.parametrize("campo", ["temperature", "status"])
+def test_dado_dumpsys_sin_campo_cuando_se_lee_entonces_error_no_cero(campo):
+    # Dado un dumpsys al que le falta la temperatura o el estado
+    sin_campo = "\n".join(
+        l for l in DUMPSYS_S24.splitlines() if not l.strip().startswith(f"{campo}:")
+    )
+    # Cuando se lee, entonces es un error, no 0 °C ni «desconocido» guardados
+    with pytest.raises(BadReadingError):
+        parse_battery({**S24_ULTRA, "dumpsys": sin_campo})
