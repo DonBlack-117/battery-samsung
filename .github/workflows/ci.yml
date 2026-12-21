@@ -23,4 +23,4 @@ jobs:
           cache: pip
       - run: pip install -r requirements-dev.txt
       - run: python -m pytest --ignore=tests/e2e
-      - run: pip install pip-audit && pip-audit -r requirements.txt
+      - run: pip install pip-audit==2.10.1 && pip-audit -r requirements.txt -r requirements-dev.txt

@@ -8,7 +8,8 @@ export class ApiError extends Error {
   }
 }
 
-const REQUEST_TIMEOUT_MS = 25_000;
+// Más que el peor caso del servidor: dos llamadas de ADB de 10 s y la espera de su candado
+const REQUEST_TIMEOUT_MS = 45_000;
 
 async function getJson(path, params = {}) {
   const query = new URLSearchParams(params).toString();
