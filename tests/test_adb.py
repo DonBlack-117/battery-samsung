@@ -140,3 +140,17 @@ def test_run_decodes_utf8_without_crashing(client, monkeypatch):
     monkeypatch.setattr(subprocess, "run", run)
     client._run(["get-state"])
     assert seen["encoding"] == "utf-8" and seen["errors"] == "replace"
+
+
+def test_dado_adb_no_ejecutable_cuando_falla_entonces_el_mensaje_no_lleva_la_ruta(
+    tmp_path
+):
+    # Dado un «adb» que es una carpeta (no se puede ejecutar)
+    from battery_sam.adb import AdbClient, AdbError
+
+    ruta = tmp_path / "carpeta-privada"
+    ruta.mkdir()
+    # Cuando se intenta usar, entonces el error para el navegador no revela rutas locales
+    with pytest.raises(AdbError) as exc:
+        AdbClient(adb_path=str(ruta)).ensure_device()
+    assert "carpeta-privada" not in str(exc.value)
