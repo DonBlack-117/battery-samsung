@@ -137,16 +137,18 @@ class ChargeSession:
 
 
 def _is_finished(r: HealthReading) -> str | None:
-    """Motivo de fin si la lectura indica que la carga llegó a su tope."""
-    if r.status_code == STATUS_FULL or r.level >= 100:
+    """Motivo de fin si la lectura indica que la carga llegó a 100 %."""
+    # Algunos Samsung reportan «Completa» al parar en 85 % con «Proteger
+    # batería»; solo el nivel dice si de verdad llegó al tope.
+    if r.level >= 100:
         return "Llegó a 100 %."
     return None
 
 
 def _protect_stop(r: HealthReading) -> bool:
-    """«Proteger batería» corta en 80-85 % con estado «Sin cargar»."""
+    """«Proteger batería» corta en 80-85 % con estado «Sin cargar» o «Completa»."""
     return (
-        r.status_code == STATUS_NOT_CHARGING
+        r.status_code in (STATUS_NOT_CHARGING, STATUS_FULL)
         and bool(r.protect_battery)
         and r.level >= 79
     )
@@ -305,6 +307,10 @@ class SessionStore:
                 f"Se detuvo en {r.level} % por «Proteger batería»; "
                 "desactívala para llegar a 100 %."
             )
+        elif r.status_code == STATUS_FULL:
+            current.status = INCOMPLETE
+            current.ended_at = stamp
+            current.end_reason = f"El teléfono la marcó como completa en {r.level} %."
         return self._update(current)
 
     def reference_sessions(self, model: str) -> list[ChargeSession]:
