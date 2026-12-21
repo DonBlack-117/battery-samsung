@@ -42,10 +42,11 @@ log = logging.getLogger(__name__)
 LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1", "[::1]")
 
 # Todo se sirve desde el propio servidor; Chart.js está en static/vendor.
-# style-src lleva 'unsafe-inline' porque reading.js y chart.js ponen estilos en línea.
+# Los estilos que ponen reading.js y chart.js van por CSSOM (el.style.x = ...),
+# que style-src no bloquea, así que no hace falta 'unsafe-inline'.
 SECURITY_HEADERS = {
     "Content-Security-Policy": (
-        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+        "default-src 'self'; script-src 'self'; style-src 'self'; "
         "img-src 'self' data:; font-src 'self'; connect-src 'self'; "
         "frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
     ),

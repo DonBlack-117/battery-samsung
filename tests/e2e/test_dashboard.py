@@ -215,3 +215,23 @@ def test_dado_lecturas_de_un_modelo_cuando_cambia_de_modelo_entonces_grafica_nue
         d.model_select.select_option("S23")
     # Entonces la gráfica de sesión no mezcla los puntos del modelo anterior
     expect(d.chart_subtitle).to_contain_text("1 lectura")
+
+
+def test_dado_csp_estricta_cuando_carga_el_dashboard_entonces_sin_violaciones(
+    page: Page, app_url
+):
+    violaciones = []
+    page.on(
+        "console",
+        lambda m: violaciones.append(
+            m.text
+        ) if "Content Security Policy" in m.text else None,
+    )
+    d = DashboardPage(page, app_url)
+    d.goto()
+    d.show_tab("tab-30")
+    expect(d.gauge_pct).to_have_text("99.6%")
+    assert "unsafe-inline" not in page.evaluate(
+        "fetch('/').then(r => r.headers.get('content-security-policy'))"
+    )
+    assert violaciones == []
