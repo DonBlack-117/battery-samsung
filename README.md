@@ -156,3 +156,13 @@ The tests never touch a real phone: `tests/fakes.py` answers like ADB with a cap
 MIT. See [LICENSE](LICENSE).
 
 The ADB binaries bundled in `adb/` come from the Android Open Source Project under the Apache 2.0 License (see `adb/notice.txt`).
+They are SDK Platform-Tools 36.0.2 for Windows, from <https://developer.android.com/tools/releases/platform-tools>. To check that your copy was not altered, compare `certutil -hashfile adb\adb.exe SHA256` (or `sha256sum adb/*`) with:
+
+```text
+56656270da132f44e9cb4fb86a12ba965635c80423d43dcdd944d9fec4ab4622  adb/adb.exe
+a00cf631dd12c82561ffccefdb1a99a27c527253b04f06ca8fc1bb86ba2148c4  adb/adbwinapi.dll
+e4d72d5ba3bf4b027f1b7a3781aae0b04712c1a52244bea277fb57dd75a85702  adb/adbwinusbapi.dll
+6712db9c72a863d6b1f3ba63f183b9f2cf194033c3a03e1b3ecdbdfb94a79b58  adb/libwinpthread-1.dll
+```
+
+If you prefer, delete `adb/` and install Platform-Tools yourself; Battery-Sam then uses the `adb` on your PATH.
