@@ -5,6 +5,7 @@ import io
 import logging
 import sqlite3
 from typing import Annotated
+from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
@@ -63,6 +64,16 @@ ALLOWED_FETCH_SITES = {"same-origin", "none", None}
 NO_CACHE_SUFFIXES = (".js", ".css", "/")
 
 
+def _from_other_site(request: Request) -> bool:
+    """Navegadores sin Sec-Fetch-Site: Origin o Referer de otro host delatan a otra web."""
+    host = request.headers.get("host", "")
+    for name in ("origin", "referer"):
+        value = request.headers.get(name)
+        if value and urlsplit(value).netloc.lower() != host.lower():
+            return True
+    return False
+
+
 def _error(status: int, code: str, message: str) -> JSONResponse:
     return JSONResponse(
         status_code=status, content={"error": {"code": code, "message": message}}
@@ -96,7 +107,10 @@ def create_app(
     async def _security(request: Request, call_next):
         if request.url.path.startswith("/api/"):
             site = request.headers.get("sec-fetch-site")
-            if site not in ALLOWED_FETCH_SITES:
+            if (
+                site not in ALLOWED_FETCH_SITES
+                or (site is None and _from_other_site(request))
+            ):
                 return _error(403, "cross_site", "Petición desde otro sitio rechazada.")
         response = await call_next(request)
         for name, value in SECURITY_HEADERS.items():

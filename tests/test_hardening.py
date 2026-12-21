@@ -236,3 +236,21 @@ def test_dado_dumpsys_sin_campo_cuando_se_lee_entonces_error_no_cero(campo):
     # Cuando se lee, entonces es un error, no 0 °C ni «desconocido» guardados
     with pytest.raises(BadReadingError):
         parse_battery({**S24_ULTRA, "dumpsys": sin_campo})
+
+
+@pytest.mark.parametrize("cabecera", ["Referer", "Origin"])
+def test_dado_navegador_sin_sec_fetch_site_cuando_viene_de_otro_sitio_entonces_403(
+    client, shell, cabecera
+):
+    # Dado un navegador viejo que no manda Sec-Fetch-Site
+    # Cuando una página de otro sitio pide una lectura (p. ej. con <img>)
+    r = client.get("/api/current", headers={cabecera: "https://evil.example/page"})
+    # Entonces se rechaza sin tocar el teléfono ni el historial
+    assert r.status_code == 403 and shell.calls == 0
+
+
+def test_dado_navegador_sin_sec_fetch_site_cuando_viene_del_dashboard_entonces_pasa(
+    client
+):
+    r = client.get("/api/models", headers={"Referer": "http://127.0.0.1:5000/"})
+    assert r.status_code == 200
